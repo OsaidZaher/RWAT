@@ -53,20 +53,25 @@
         </div>
     </template>
 
-    
-    <!-- ************** example of shape card usage *****************-->
-    <style>
-        h1 { margin-top: 2em;}
-        p { display: flex; flex-direction: row; }
+    <!--------------------------- memory game ------------------------------>
+    <template id="memory-game-template">
+        <style>
+            .board {
+                display: grid;
+                grid-template-columns: repeat(var(--columns), max-content);
+                gap: 10px;
+            }
 
-    </style>
-    <h1>Example of a card</h1>
-    <shape-card type="triangle" colour="purple"></shape-card> 
-    
-    <!-- ******************* end of example *****************-->
- 
-    <!-- ************* your element rendering (the name will be different!) -->
-    <your-element size="3x4"></your-element>
+            .message {
+                font-size: 1.5em;
+                font-weight: bold;
+            }
+        </style>
+        <div class="board"></div>
+        <p class="message"></p>
+    </template>
+
+    <memory-game size="3 x 4"></memory-game>
 
 </body>
 
