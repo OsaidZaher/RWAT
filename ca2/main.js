@@ -1,4 +1,6 @@
 import { ShapeCard } from './shapecard.js';
+import { average, collection, addDoc, getAggregateFromServer, serverTimestamp } from 'firebase/firestore';
+import { db } from './firebase.js';
 
 /* expects attribute:
    size = 'rows x columns' e.g. '3 x 4' (3 rows, 4 columns) */
@@ -10,6 +12,8 @@ class MemoryGame extends HTMLElement {
         this.firstCard = null;   // first card flipped in the current turn
         this.waiting = false;    // true while a wrong pair is showing
         this.pairsLeft = 0;
+        this.clickCount = 0;
+        this.finished = false;
     }
 
     connectedCallback() {
@@ -35,14 +39,17 @@ class MemoryGame extends HTMLElement {
         this.pairsLeft = Math.floor(rows * columns / 2);
 
         board.addEventListener('click', e => this.cardClicked(e.target));
+        this.shadowRoot.querySelector('.average-button')
+            .addEventListener('click', () => this.showAverage());
     }
 
-    cardClicked(card) {
+    async cardClicked(card) {
         // ignore clicks while waiting, between cards, or on cards already face up
-        if (this.waiting || !(card instanceof ShapeCard) || card.isFaceUp()) {
+        if (this.finished || this.waiting || !(card instanceof ShapeCard) || card.isFaceUp()) {
             return;
         }
 
+        this.clickCount++;
         card.flip();
 
         // first card of the turn, remember it and wait for the second
@@ -58,7 +65,19 @@ class MemoryGame extends HTMLElement {
         if (this.isMatch(first, card)) {
             this.pairsLeft--;
             if (this.pairsLeft === 0) {
+                this.finished = true;
                 this.shadowRoot.querySelector('.message').textContent = 'You matched all the pairs!';
+                try {
+                    await addDoc(collection(db, 'gameResults'), {
+                        clicks: this.clickCount,
+                        completedAt: serverTimestamp()
+                    });
+                    this.shadowRoot.querySelector('.stats-message').textContent = 'Game result saved.';
+                } catch (error) {
+                    console.error('Unable to save the completed game result:', error);
+                    this.shadowRoot.querySelector('.stats-message').textContent =
+                        'Game completed, but its result could not be saved. Check your connection and Firestore rules.';
+                }
             }
         } else {
             // show both cards for one second, then turn them back over
@@ -68,6 +87,24 @@ class MemoryGame extends HTMLElement {
                 card.flip();
                 this.waiting = false;
             }, 1000);
+        }
+    }
+
+    async showAverage() {
+        const status = this.shadowRoot.querySelector('.stats-message');
+        status.textContent = 'Loading average...';
+
+        try {
+            const result = await getAggregateFromServer(collection(db, 'gameResults'), {
+                averageClicks: average('clicks')
+            });
+            const averageClicks = result.data().averageClicks;
+            status.textContent = averageClicks === null
+                ? 'No completed games have been recorded yet.'
+                : `Average clicks: ${averageClicks.toFixed(2)}`;
+        } catch (error) {
+            console.error('Unable to load the average game clicks:', error);
+            status.textContent = 'Unable to load the average. Check your connection and Firestore rules.';
         }
     }
 
